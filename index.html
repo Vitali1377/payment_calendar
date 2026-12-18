@@ -3,83 +3,77 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Прототип СУП: прогноз остатков, перенос выплат и дневной реестр на оплату">
+  <meta name="description" content="Платёжный календарь ЦЛ: поступления, выплаты и план дня">
   <title>Платёжный календарь · Цифровой логист</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23087c54'/%3E%3Cpath d='M12 5l7 7-7 7-7-7Z' fill='none' stroke='white' stroke-width='1.5'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css">
-  <script src="model.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=1812c">
+  <script src="model.js?v=1812c" defer></script>
   <script src="xlsx.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="app.js?v=1812c" defer></script>
 </head>
 <body>
 <div class="shell">
   <aside class="rail" aria-label="Цифровой логист">
     <div class="brand"><svg viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="7"/><path d="M13 6l7 7-7 7-7-7Z"/></svg>Digital Logist</div>
-    <div class="rail-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
-    <div class="rail-muted"><span aria-hidden="true">▤</span> Сделки</div>
-    <div class="rail-muted"><span aria-hidden="true">▦</span> СУП</div>
-    <div class="rail-active"><span aria-hidden="true">▦</span> Платёжный календарь</div>
-    <div class="rail-foot">Система управления платежами</div>
+    <div class="rail-label">Финансы · СУП</div>
+    <nav>
+      <button data-nav="calendar" aria-current="page"><i data-icon="calendar"></i>Календарь</button>
+      <button data-nav="issues"><i data-icon="alert"></i>На уточнение <span id="issue-count"></span></button>
+      <button data-nav="history"><i data-icon="clock"></i>История изменений</button>
+    </nav>
+    <div class="rail-foot"><span class="avatar">Ф</span><div>Финансист<small>Цифровой логист</small></div></div>
   </aside>
   <main class="surface">
-    <header class="topbar"><div>СУП <span class="slash">/</span> <strong>Платёжный календарь</strong></div><div class="topbar-right"><span class="top-role">Финансы</span><span class="avatar" aria-hidden="true">Ф</span></div></header>
     <div class="container">
-      <div class="heading-row">
-        <div><h1>Платёжный календарь</h1><p class="subtitle">Прогноз остатков и подготовка выплат по сделкам</p></div>
-        <div class="heading-actions"><span class="demo"><i aria-hidden="true"></i> Демоданные</span></div>
-      </div>
+      <header class="heading-row">
+        <h1>Платёжный календарь</h1>
+        <div class="heading-actions">
+          <button class="demo" data-action="demo" title="Перейти к следующему дню или сбросить изменения"><span class="dot"></span><span id="demo-date"></span><i data-icon="down"></i></button>
+          <button type="button" class="button secondary" id="working-excel"><i data-icon="download"></i>Выгрузить Excel</button>
+        </div>
+      </header>
       <section class="scope" aria-label="Параметры календаря">
         <div class="filters">
           <label>Организация<select id="org"></select></label>
           <label>Расчётный счёт<select id="account"></select></label>
           <label>Валюта<select id="currency"></select></label>
-          <label>Период с<span class="date-filter"><input id="start-date" type="date" min="2026-12-07" max="2027-03-01" value="2026-12-07" lang="ru-RU"><span class="date-text" id="start-text" aria-hidden="true">07.12.2026</span></span></label>
-          <div class="filter-view"><span>Горизонт</span><div class="segmented" aria-label="Горизонт прогноза"><button type="button" class="selected" data-horizon="week" aria-pressed="true">7 дней</button><button type="button" data-horizon="quarter" aria-pressed="false">13 недель</button></div></div>
+          <div class="date-tools">
+            <button type="button" id="prev" aria-label="Предыдущий период"><i data-icon="left"></i></button>
+            <label class="period"><i data-icon="calendar"></i><span id="start-text"></span><input id="start-date" type="date" aria-label="Начало периода" min="2026-12-07" max="2027-05-30" value="2026-12-07" lang="ru-RU"></label>
+            <button type="button" id="next" aria-label="Следующий период"><i data-icon="right"></i></button>
+          </div>
+          <div class="segmented" aria-label="Период"><button type="button" data-horizon="1" aria-pressed="false">1 день</button><button type="button" data-horizon="7" aria-pressed="true">7 дней</button></div>
         </div>
-        <div class="scope-note"><span>План по сделкам · остатки и факт по выписке</span><span>Срез примера: 07.12.2026, 11:30 <button type="button" id="reset" class="link">Сбросить пример</button></span></div>
       </section>
-
-      <nav class="tabs" aria-label="Разделы календаря">
-        <button type="button" data-tab="calendar" aria-current="page">Календарь</button>
-        <button type="button" data-tab="register">Реестр на оплату</button>
-        <button type="button" data-tab="issues">На уточнение <span id="issue-count" class="counter"></span></button>
-        <button type="button" class="button secondary export" id="working-excel" title="Скачать календарь, расшифровку и список на уточнение">Рабочий Excel <span aria-hidden="true">.xlsx</span></button>
-      </nav>
-
       <div id="calendar-view">
-        <section id="metrics" class="metrics" aria-label="Остатки за выбранный период"></section>
-        <div id="coverage" class="message warn" hidden></div>
-        <section class="panel matrix-panel" aria-labelledby="matrix-heading">
-          <div class="panel-head"><div><h2 id="matrix-heading">Прогноз по дням</h2><p id="matrix-caption"></p></div><span class="legend"><i aria-hidden="true"></i> Кассовый разрыв</span></div>
+        <section id="metrics" class="metrics" aria-label="Сводка по счёту"></section>
+        <section class="panel matrix-panel" aria-label="Календарь по дням">
           <div id="matrix" class="table-scroll"></div>
         </section>
         <section class="panel operations-panel" id="operations" aria-labelledby="day-heading">
-          <div class="panel-head"><div><h2 id="day-heading">Операции дня</h2><p id="day-caption"></p></div><div id="day-balance"></div></div>
-          <div class="day-toolbar"><div id="directions" class="segmented" aria-label="Направление операций"><button type="button" data-direction="all" aria-pressed="true" class="selected">Все операции</button><button type="button" data-direction="out" aria-pressed="false">Выплаты</button><button type="button" data-direction="in" aria-pressed="false">Поступления</button></div><div id="date-in-week" hidden></div></div>
+          <div class="panel-head">
+            <div class="day-title"><h2 id="day-heading"></h2><span id="plan-state"></span></div>
+            <div class="day-controls"><div id="directions" class="segmented" aria-label="Направление операций">
+              <button type="button" data-direction="all">Все</button><button type="button" data-direction="in">Поступления</button><button type="button" data-direction="out">Выплаты</button>
+            </div>
+            <button type="button" class="button primary" id="add-plan"><i data-icon="plus"></i>Добавить в план</button></div>
+          </div>
+          <div id="plan-strip" aria-live="polite"></div>
           <div id="day-table" class="table-scroll"></div>
         </section>
+        <div id="coverage"></div>
       </div>
-
-      <section id="register-view" class="panel" aria-labelledby="register-heading" hidden>
-        <div class="panel-head"><div><h2 id="register-heading">Реестр на оплату</h2><p>Кандидаты на 7 декабря и просроченные счета. Для отбора нужен допуск и остаток к оплате.</p></div><span class="chip neutral">Черновик</span></div>
-        <div id="register-table" class="table-scroll"></div>
-        <div class="register-actions"><p id="picked-total">Выбрано 0 счетов</p><div><button type="button" class="button secondary" id="download-register" disabled>Скачать реестр</button><button type="button" class="button primary" id="send-register" disabled>Отметить передачу</button></div></div>
-        <div id="register-history"></div>
-      </section>
-
       <section id="issues-view" class="panel" aria-labelledby="issues-heading" hidden>
-        <div class="panel-head"><div><h2 id="issues-heading">Операции на уточнение</h2><p>Эти позиции видны в списке, но пока не распределены по дням прогноза.</p></div></div>
+        <div class="panel-head"><div><h2 id="issues-heading">На уточнение</h2><p>Операции без даты или с неполными данными пока не входят в расчёт по дням.</p></div><button class="button secondary" data-nav="calendar">К календарю</button></div>
         <div id="issues-body"></div>
       </section>
-
-      <details class="scope-details">
-        <summary>Что ещё нужно согласовать</summary>
-        <div><p>Шаг прогноза на 13 недель и месячный свод; банки, выписки, курсы и внутренние переводы; возобновление оплаты после остановки реестра.</p><p>Контроль просрочек: когда переносить, какие дни считать и кого уведомлять. В примере дата меняется вручную. БДДС и расходы вне сделок идут отдельными задачами.</p></div>
-      </details>
+      <section id="history-view" class="panel" hidden>
+        <div class="panel-head"><h2>История изменений</h2><button class="button secondary" data-nav="calendar">К календарю</button></div>
+        <div id="history-body"></div>
+      </section>
     </div>
   </main>
 </div>
-
 <dialog id="modal" aria-labelledby="modal-heading">
   <div class="dialog-shell">
     <header><div><h2 id="modal-heading"></h2><p id="modal-sub"></p></div><button type="button" class="close" id="close-modal" aria-label="Закрыть">×</button></header>
