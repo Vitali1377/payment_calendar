@@ -9,6 +9,7 @@
   ];
   const add=(date,step)=>new Date(Date.parse(date+'T00:00:00Z')+step*DAY).toISOString().slice(0,10);
   const dayDiff=(first,last)=>Math.round((Date.parse(last)-Date.parse(first))/DAY);
+  const monday=date=>add(date,-((new Date(date+'T00:00:00Z').getUTCDay()+6)%7));
   const operation=(id,kind,amount,planned,party,opts={})=>({
     id,kind,amount,planned,original:planned,party,
     account:'alfa-rub',company:'ЛТГФ',currency:'RUB',deal:'ЛТ-'+id.replace(/[^0-9]/g,'').padStart(4,'0'),
@@ -128,6 +129,21 @@
     }
     return items;
   }
+  // Группируем только готовые дни: одна операция в плане и в обзоре имеет одну дату.
+  function weeks(ds){
+    const result=[];
+    for(let i=0;i<ds.length;i+=7){
+      const week=ds.slice(i,i+7);
+      const low=week.reduce((a,b)=>b.close<a.close?b:a);
+      const row={from:week[0].date,to:week.at(-1).date,opening:week[0].opening,
+        close:week.at(-1).close,minimum:low.close,minimumDate:low.close===null?null:low.date};
+      for(const field of ['planIn','factIn','planOut','factOut','selected','net']){
+        row[field]=sum(week,field);
+      }
+      result.push(row);
+    }
+    return result;
+  }
   function issueGroups(records){
     return Object.fromEntries(['undated','clarify','legacy'].map(k=>[k,records.filter(o=>o.bucket===k&&o.remaining!==0)]));
   }
@@ -182,6 +198,6 @@
     s.today=next;
     return moved;
   }
-  const api={START,MAX,accounts,fact,add,dayDiff,fresh,scoped,days,issueGroups,advance,move,split,record,setChoice,dayKey,ref,partName,cash,sum,valid,isoNow};
+  const api={START,MAX,accounts,fact,add,dayDiff,monday,fresh,scoped,days,weeks,issueGroups,advance,move,split,record,setChoice,dayKey,ref,partName,cash,sum,valid,isoNow};
   if(typeof module==='object')module.exports=api;else root.PK=api;
 })(globalThis);

@@ -76,8 +76,11 @@ function readState(){
   return M.fresh();
 }
 let state=readState();
-const defaults=()=>({account:M.accounts[0].id,first:state.today,horizon:7,selected:state.today===M.START?'2026-12-09':state.today,tab:'calendar',direction:'all',expanded:new Set(),picker:null});
+const OVERVIEW=13*7;
+const defaults=()=>({account:M.accounts[0].id,first:state.today,horizon:7,selected:state.today===M.START?'2026-12-09':state.today,tab:'calendar',direction:'all',expanded:new Set(),picker:null,
+  back:null,weekScroll:0,calendarFollowsToday:true,highlight:''});
 const ui=defaults();
+const overview=()=>ui.horizon===OVERVIEW;
 const account=()=>M.accounts.find(a=>a.id===ui.account);
 const records=()=>M.scoped(account(),state);
 const getRecord=id=>records().find(o=>o.id===id);
@@ -99,11 +102,12 @@ const table=(heads,body,cls='')=>`<table class="detail-table ${cls}">${thead(hea
 function metrics(ds,a){
   const balance=a.opening===null?null:a.opening+M.fact.filter(f=>f.account===a.id).reduce((s,f)=>s+(f.kind==='in'?f.amount:-f.amount),0);
   const negative=ds.filter(d=>d.close<0),low=negative.reduce((m,d)=>Math.min(m,d.close),0);
+  const riskDates=overview()?short(negative.find(d=>d.close===low)?.date):negative.map(d=>short(d.date)).join(' · ');
   const metric=(pic,name,num,detail='',type='')=>`<div class="metric ${type}"><div class="metric-icon">${icon(pic)}</div><div><h3>${name}</h3><strong>${num}</strong>${detail?`<small>${detail}</small>`:''}</div></div>`;
   $('metrics').innerHTML=metric('bank','На счёте · '+short(state.today),moneyHere(balance),'','balance')+
     metric('in','План поступлений',moneyHere(M.sum(ds,'planIn')),'','credit')+
     metric('out','План выплат',moneyHere(M.sum(ds,'planOut')))+
-    (negative.length?metric('alert','Кассовый разрыв',moneyHere(low),negative.map(d=>short(d.date)).join(' · '),'risk'):
+    (negative.length?metric('alert','Кассовый разрыв',moneyHere(low),riskDates,'risk'):
     metric(balance===null?'alert':'check','Остаток на конец',moneyHere(ds.at(-1).close),balance===null?'Нет выписки':'','balance'));
 }
 const rows=[
@@ -122,7 +126,7 @@ function renderMatrix(ds){
   let html='';
   for(const [key,name,flow] of lines){
     const plan=key.startsWith('plan'),expanded=ui.expanded.has(key);
-    const cls=key==='close'?'total':key==='preview'?'preview':key==='available'||key==='net'?'subtotal':key.startsWith('fact')?'facts':'';
+    const cls=(key==='close'?'total':key==='preview'?'preview':key==='available'||key==='net'?'subtotal':key.startsWith('fact')?'facts':'')+(key===ui.highlight?' from-week':'');
     html+=`<tr class="${cls}"><th scope="row">${plan?`<button class="expand" data-expand="${key}" aria-expanded="${expanded}">${icon(expanded?'down':'right')}${name}</button>`:name}</th>`;
     html+=ds.map(d=>`<td class="${picked(d)} ${risk(d[key])}"><button data-day="${d.date}" data-flow="${flow||'all'}" data-fact="${key.startsWith('fact')}" aria-label="${name}, ${short(d.date)}: ${moneyHere(d[key])}">${flow&&!d[key]?'—':digits(d[key])}</button></td>`).join('')+'</tr>';
     if(!plan||!expanded)continue;
@@ -135,6 +139,56 @@ function renderMatrix(ds){
   }
   $('matrix').innerHTML=`<table class="matrix ${ds.length===1?'single':''}"><colgroup><col>${ds.map(()=>'<col>').join('')}</colgroup><thead><tr><th>Показатель, ${unit(account())}</th>${header}</tr></thead><tbody>${html}</tbody></table>`;
 }
+const weekRows=[
+  ['opening','Остаток на начало'],['planIn','План поступлений','planned'],['factIn','Факт поступлений','facts'],
+  ['planOut','План выплат','planned'],['factOut','Факт выплат','facts'],['selected','Выбрано к выплате'],
+  ['net','Чистый поток','subtotal'],['close','Остаток на конец','total'],['minimum','Минимум за неделю','minimum']
+];
+function renderWeeks(ds){
+  const weeks=M.weeks(ds),active=M.monday(ui.selected);
+  const interval=w=>short(w.from)+'–'+short(w.to);
+  const picked=w=>active===w.from?'picked':'';
+  $('start-text').textContent=full(ds[0].date)+' – '+full(ds.at(-1).date);
+  const headers=weeks.map(w=>`<th scope="col" class="${picked(w)}"><button data-week="${w.from}" aria-pressed="${!!picked(w)}"
+    title="Открыть неделю ${full(w.from)} – ${full(w.to)}">${interval(w)}</button></th>`).join('');
+  const body=weekRows.map(([field,name,cls=''])=>{
+    const cells=weeks.map(w=>{
+      const value=w[field],low=field==='minimum'&&w.minimumDate;
+      const amount=(!value&&['planIn','planOut','factIn','factOut','selected'].includes(field))?'—':digits(value);
+      const label=low?name+', '+short(low):name+', '+interval(w);
+      return `<td class="${picked(w)} ${risk(value)}"><button data-week="${w.from}" data-field="${field}"
+        aria-label="${label}: ${moneyHere(value)}">${amount}${low?`<small>${short(low)}</small>`:''}</button></td>`;
+    }).join('');
+    return `<tr class="${cls}"><th scope="row">${name}</th>${cells}</tr>`;
+  }).join('');
+  $('matrix').innerHTML=`<table class="matrix weekly" aria-label="План и факт по неделям"><colgroup><col><col span="13"></colgroup>
+    <thead><tr><th scope="col">Показатель, ${unit(account())}</th>${headers}</tr></thead><tbody>${body}</tbody></table>`;
+  if(ui.tab!=='calendar')return;
+  $('matrix').scrollLeft=ui.weekScroll;
+  const cell=$('matrix').querySelector('thead .picked');
+  if(cell&&ui.revealWeek){
+    const box=$('matrix'),start=box.getBoundingClientRect().left;
+    const bounds=cell.getBoundingClientRect(),labels=box.querySelector('th').offsetWidth;
+    if(bounds.left<start+labels-1)box.scrollLeft+=bounds.left-start-labels;
+    else if(bounds.right>start+box.clientWidth+1)box.scrollLeft+=bounds.right-start-box.clientWidth;
+    ui.revealWeek=false;
+  }
+  updateWindow();
+}
+// Прокрутка внутри 13 недель не меняет диапазон и суммы над таблицей.
+function updateWindow(){
+  const box=$('matrix');
+  if(!overview()||!box.clientWidth)return;
+  const width=box.querySelector('thead th:nth-child(2)').getBoundingClientRect().width;
+  const visible=(box.clientWidth-box.querySelector('th').offsetWidth)/width;
+  const first=Math.round(box.scrollLeft/width)+1,last=Math.min(13,first+Math.max(1,Math.round(visible))-1);
+  $('week-count').textContent=(first===last?'Неделя '+first:'Недели '+first+'–'+last)+' из 13';
+  $('scroll-left').disabled=box.scrollLeft<1;
+  $('scroll-right').disabled=box.scrollLeft+box.clientWidth>=box.scrollWidth-1;
+  ui.weekScroll=box.scrollLeft;
+}
+$('matrix').addEventListener('scroll',updateWindow,{passive:true});
+window.addEventListener('resize',updateWindow);
 function statusFor(o){
   const chips=[chip(o.phase,o.phase==='Плановый'?'neutral':'blue')];
   if(o.kind==='out'){
@@ -201,14 +255,21 @@ function render(){
   $('issue-count').textContent=count;
   $('prev').disabled=ui.first===M.START;
   $('next').disabled=ds.at(-1).date===M.MAX;
-  $('start-date').max=M.add(M.MAX,1-ui.horizon);
+  $('start-date').max=overview()?M.add(M.MAX,7-OVERVIEW):M.add(M.MAX,1-ui.horizon);
+  $('calendar-grid').setAttribute('aria-label',overview()?'Календарь по неделям':'Календарь по дням');
+  $('back-weeks').hidden=!ui.back||overview();
+  $('week-tools').hidden=!overview();
+  $('operations').hidden=overview();
   document.querySelectorAll('nav [data-nav]').forEach(b=>b.dataset.nav===ui.tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   document.querySelectorAll('[data-horizon]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.horizon===ui.horizon)));
   ['calendar','history','issues'].forEach(k=>$(k+'-view').hidden=ui.tab!==k);
-  metrics(ds,a);renderMatrix(ds);renderDay(currentDay(),recs);
+  metrics(ds,a);
+  if(overview())renderWeeks(ds);
+  else{renderMatrix(ds);renderDay(ds.find(d=>d.date===ui.selected),recs);}
   $('coverage').innerHTML=(a.opening===null?'Нет начального остатка по выписке. ':'')+
     (count?`<button class="link" data-nav="issues">Вне расчёта: ${count}</button> · `:'')+
-    'В прогнозе учтены все платежи по датам. Остаток по выбору учитывает отмеченные выплаты в редактируемых днях.';
+    (overview()?'В итогах учтены все 13 недель. Выбранные выплаты уже входят в план выплат.':
+      'В прогнозе учтены все платежи по датам. Остаток по выбору учитывает отмеченные выплаты в редактируемых днях.');
   if(ui.tab==='issues')renderIssues(issues,a);
   if(ui.tab==='history')renderHistory();
 }
@@ -219,11 +280,54 @@ function renderHistory(){
 }
 function goDate(date){
   const lastStart=M.add(M.MAX,1-ui.horizon);
-  ui.first=date<M.START?M.START:date>lastStart?lastStart:date;
+  const first=(overview()||ui.back&&ui.horizon===7)?M.monday(date):date;
+  ui.first=first<M.START?M.START:first>lastStart?lastStart:first;
   ui.selected=date<M.START?M.START:date>M.MAX?M.MAX:date;
+  if(overview()){ui.weekScroll=0;ui.revealWeek=true;}
+  ui.highlight='';
   ui.facts=false;ui.direction='all';ui.tab='calendar';
 }
+function openWeek(from,field=''){
+  const days=visibleDays().filter(d=>M.monday(d.date)===from);
+  const selected=days.find(d=>d.date===ui.selected);
+  let target=selected||days[0];
+  if(field==='minimum')target=days.reduce((a,b)=>b.close<a.close?b:a);
+  else if(field==='opening')target=days[0];
+  else if(field==='close')target=days.at(-1);
+  else if(field&&!selected?.[field])target=days.find(d=>d[field])||target;
+  ui.back={first:ui.first,scroll:$('matrix').scrollLeft,follow:ui.calendarFollowsToday};
+  ui.horizon=7;
+  goDate(target.date);
+  ui.highlight=field==='minimum'?'close':field;
+  ui.direction=field.endsWith('In')?'in':field.endsWith('Out')||field==='selected'?'out':'all';
+  ui.facts=field.startsWith('fact');
+  if(field.startsWith('plan'))ui.expanded.add(field);
+  $('matrix').scrollLeft=0;
+  render();
+  const current=$('matrix').querySelector('thead .picked button');
+  if(current){
+    current.focus({preventScroll:true});
+    current.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+}
+function returnToWeeks(){
+  const back=ui.back;
+  if(!back)return;
+  const selected=ui.selected;
+  ui.back=null;ui.horizon=OVERVIEW;
+  goDate(back.first);
+  if(selected>=back.first&&selected<M.add(back.first,OVERVIEW))ui.selected=selected;
+  ui.weekScroll=back.scroll;
+  ui.calendarFollowsToday=back.follow;
+  render();
+}
 function focusToday(){
+  ui.back=null;
+  if(overview()){
+    ui.calendarFollowsToday=true;
+    goDate(state.today);
+    return;
+  }
   const keepWeek=state.today>=ui.first&&state.today<M.add(ui.first,ui.horizon);
   if(!keepWeek)goDate(state.today);
   else Object.assign(ui,{selected:state.today,direction:'all',tab:'calendar',facts:false});
@@ -449,22 +553,32 @@ function tick(){
   const now=M.isoNow();
   if(!state.clock||now<=state.clock)return;
   for(let n=0;n<M.dayDiff(state.clock,now)&&state.today<M.MAX;n++)M.advance(state);
-  state.clock=now;persist();focusToday();$('modal').close();render();
+  state.clock=now;persist();
+  if(overview()&&ui.calendarFollowsToday)goDate(state.today);
+  else if(!overview()&&!ui.back)focusToday();
+  $('modal').close();render();
 }
 function renderExport(){
   const a=account(),recs=records(),ds=visibleDays();
-  const data=ds.map(d=>[full(d.date),d.opening,d.planIn,d.factIn,d.available,d.planOut,d.factOut,d.net,d.close,d.draft?d.selected:null,d.preview,d.draft?.confirmed?'Подтверждён':'Черновик',a.currency]);
+  const calendar=overview()?[
+    ['Начало недели','Конец недели','Остаток на начало','План поступлений','Факт поступлений','План выплат','Факт выплат','Выбрано к выплате','Чистый поток','Остаток на конец','Минимум за неделю','Дата минимума','Валюта'],
+    ...M.weeks(ds).map(w=>[full(w.from),full(w.to),w.opening,w.planIn,w.factIn,w.planOut,w.factOut,w.selected,w.net,w.close,w.minimum,full(w.minimumDate),a.currency])
+  ]:[
+    ['Дата','Остаток на начало','План поступлений','Факт поступлений','Доступно','План выплат','Факт выплат','Чистый поток','Остаток на конец','Выбрано','Остаток по выбору','План дня','Валюта'],
+    ...ds.map(d=>[full(d.date),d.opening,d.planIn,d.factIn,d.available,d.planOut,d.factOut,d.net,d.close,d.draft?d.selected:null,d.preview,d.draft?.confirmed?'Подтверждён':'Черновик',a.currency])
+  ];
   const columns=['Тип','Сделка','Счёт','Контрагент','Ответственный','Плановая дата','Срок оплаты','Тип счёта','Часть','Остаток по операции','Валюта','Выбор','Проверка','Комментарий'];
   const opRow=o=>[typeName(o),dealNums(o),M.ref(o),o.party,o.links.map(l=>l.owner).join(', '),full(o.planned),full(o.termDue),o.phase,o.part?o.part+' из '+o.count:'',o.remaining,a.currency,state.plans[dayPlan(o.planned)]?.ids.includes(o.id)?'Да':'',o.kind==='in'?'':o.ready?'Проверен':'Не проверен',o.issue||o.comment||o.note];
   const shown=ds.flatMap(d=>d.plan);
-  globalThis.PKExcel.save('platezhnyy-kalendar-'+ui.first+'.xlsx',[
-    {name:'Календарь',rows:[['Дата','Остаток на начало','План поступлений','Факт поступлений','Доступно','План выплат','Факт выплат','Чистый поток','Остаток на конец','Выбрано','Остаток по выбору','План дня','Валюта'],...data]},
+  globalThis.PKExcel.save('platezhnyy-kalendar-'+ui.first+(overview()?'-13-weeks':'')+'.xlsx',[
+    {name:'Календарь',rows:calendar},
     {name:'Платежи',rows:[columns,...shown.map(opRow)]},
     {name:'На уточнение',rows:[columns,...recs.filter(o=>o.bucket!=='dated').map(opRow)]}
   ]);
   message('Календарь выгружен в Excel');
 }
 function openDay(b){
+  ui.highlight='';
   ui.selected=b.dataset.day;ui.facts=b.dataset.fact==='true';ui.direction=b.dataset.flow||'all';
   render();
   if($('operations').getBoundingClientRect().top>window.innerHeight-135)$('operations').scrollIntoView({block:'start',behavior:'smooth'});
@@ -476,7 +590,7 @@ document.addEventListener('change',e=>{
     if(a){ui.account=a.id;ui.direction='all';render();}
   }
   if(t.id==='start-date'){
-    if(M.valid(t.value))goDate(t.value);
+    if(M.valid(t.value)){ui.calendarFollowsToday=false;goDate(t.value);}
     render();
   }
   if(t.dataset.choice||t.id==='select-ready'){
@@ -508,14 +622,26 @@ document.addEventListener('click',e=>{
   if(b.tagName==='A')e.preventDefault();
   const x=b.dataset,act=x.action,o=x.id&&getRecord(x.id);
   if(x.nav){ui.tab=x.nav;render();return;}
+  if(b.id==='scroll-left'||b.id==='scroll-right'){
+    const box=$('matrix'),label=box.querySelector('th').offsetWidth;
+    const step=box.querySelector('thead th:nth-child(2)').getBoundingClientRect().width;
+    box.scrollBy({left:(b.id==='scroll-left'?-1:1)*step*Math.max(1,Math.floor((box.clientWidth-label)/step)),behavior:'smooth'});
+    return;
+  }
+  if(b.id==='back-weeks'){returnToWeeks();return;}
+  if(x.week){openWeek(x.week,x.field);return;}
   if(x.horizon){
+    if(+x.horizon===ui.horizon){ui.tab='calendar';render();return;}
+    if(+x.horizon===OVERVIEW&&ui.back){returnToWeeks();return;}
     const selected=ui.selected;
+    if(overview())ui.back={first:ui.first,scroll:$('matrix').scrollLeft,follow:ui.calendarFollowsToday};
     ui.horizon=+x.horizon;
-    goDate(ui.horizon===1?selected:M.add(selected,-((isoDate(selected).getUTCDay()+6)%7)));
-    ui.selected=selected;render();return;
+    goDate(ui.horizon===7?M.monday(selected):selected);
+    ui.selected=selected;$('matrix').scrollLeft=0;render();return;
   }
   if(b.id==='prev'||b.id==='next'){
-    goDate(M.add(ui.first,ui.horizon*(b.id==='prev'?-1:1)));render();return;
+    ui.calendarFollowsToday=false;
+    goDate(M.add(ui.first,(overview()?7:ui.horizon)*(b.id==='prev'?-1:1)));render();return;
   }
   if(x.day){openDay(b);return;}
   if(x.expand){
@@ -547,7 +673,8 @@ document.addEventListener('click',e=>{
   if(act==='demo')demo();
   if(act==='today'){focusToday();$('modal').close();render();}
   if(act==='advance'){
-    const n=M.advance(state);focusToday();
+    const n=M.advance(state);
+    if(!overview()||ui.calendarFollowsToday)focusToday();
     finish('Новый день: '+short(state.today)+'. Перенесено выплат: '+n+'.');
   }
   if(act==='reset'){

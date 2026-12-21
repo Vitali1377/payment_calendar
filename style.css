@@ -151,6 +151,38 @@ h2{font-size:18px}
 .segmented [aria-pressed=true]{background:white;box-shadow:0 1px 3px #183a2321;color:var(--green)}
 .filters .segmented [aria-pressed=true]{background:#dcefe5;color:#085b42;box-shadow:none}
 .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+#back-weeks{margin-top:11px}
+.matrix-panel{container-type:inline-size}
+.matrix.weekly{
+  --fixed:207px;--count:6;
+  width:calc(var(--fixed) + (100cqw - var(--fixed)) / var(--count) * 13);
+  min-width:0;
+}
+.matrix.weekly col:first-child{width:var(--fixed)}
+.weekly .minimum th,.weekly .minimum td{font-weight:650;background:#f8faf9;border-top:1px solid var(--line)}
+.weekly .minimum small{display:block;font-size:11px;font-weight:500;opacity:.9}
+.weekly .minimum .negative{background:var(--red-bg)}
+.weekly .planned th{color:#086145}
+.weekly td button{padding-block:7px}
+.matrix tr.from-week th,.matrix tr.from-week td{box-shadow:inset 0 1px #78af96,inset 0 -1px #78af96}
+#week-tools,.week-window{display:flex;align-items:center;gap:12px}
+#week-tools{padding:9px 15px;color:var(--muted);font-size:12px;flex-wrap:wrap;justify-content:space-between}
+.week-window{gap:7px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+.week-window button{display:grid;place-items:center;background:var(--paper);border:1px solid var(--line);border-radius:6px;color:var(--green);height:28px;width:30px}
+.week-window button:hover:enabled{background:var(--green-bg)}
+#week-count{text-align:center;min-width:110px}
+@container(min-width:1220px){.matrix.weekly{--count:8}}
+@container(min-width:1480px){.matrix.weekly{--count:10}}
+@container(max-width:1010px){.matrix.weekly{--count:5;--fixed:180px}}
+@container(max-width:850px){.matrix.weekly{--count:4;--fixed:174px}}
+@container(max-width:690px){.matrix.weekly{--count:3;--fixed:151px}}
+@container(max-width:534px){.matrix.weekly{--count:2;--fixed:145px}}
+@container(max-width:392px){
+  .matrix.weekly{--fixed:137px}
+  .matrix.weekly tr th:first-child{padding-left:6px;font-size:11px}
+  .matrix.weekly button{padding-inline:3px;font-size:11px}
+}
+@container(max-width:313px){.matrix.weekly{--count:1}}
 .metric{display:flex;align-items:center;gap:11px;padding:12px 14px;min-height:80px}
 .metric h3{margin-bottom:4px;color:var(--muted);font-size:12px;font-weight:550}
 .metric strong{display:block;letter-spacing:-.03em;line-height:1.1;font-size:clamp(18px,1.58vw,24px);white-space:nowrap}
@@ -362,4 +394,9 @@ dialog .detail-table{min-width:0}
   .dialog-actions .button{white-space:normal}
   dialog .detail-table{font-size:11px;table-layout:auto}
   dialog:not(.wide) .detail-table td,dialog:not(.wide) .detail-table th{padding:7px 4px;font-size:11px;overflow-wrap:anywhere;white-space:normal}
+}
+@media(max-width:350px){
+  .heading-actions{gap:4px;flex-wrap:wrap}
+  #working-excel{padding-inline:7px;gap:4px}
+  .heading-actions .demo{gap:4px}
 }

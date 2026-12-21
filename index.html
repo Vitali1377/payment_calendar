@@ -6,10 +6,10 @@
   <meta name="description" content="Платёжный календарь ЦЛ: поступления, выплаты и план дня">
   <title>Платёжный календарь · Цифровой логист</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23087c54'/%3E%3Cpath d='M12 5l7 7-7 7-7-7Z' fill='none' stroke='white' stroke-width='1.5'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css?v=1812c">
-  <script src="model.js?v=1812c" defer></script>
+  <link rel="stylesheet" href="style.css?v=13w1">
+  <script src="model.js?v=13w1" defer></script>
   <script src="xlsx.js" defer></script>
-  <script src="app.js?v=1812c" defer></script>
+  <script src="app.js?v=13w1" defer></script>
 </head>
 <body>
 <div class="shell">
@@ -42,13 +42,22 @@
             <label class="period"><i data-icon="calendar"></i><span id="start-text"></span><input id="start-date" type="date" aria-label="Начало периода" min="2026-12-07" max="2027-05-30" value="2026-12-07" lang="ru-RU"></label>
             <button type="button" id="next" aria-label="Следующий период"><i data-icon="right"></i></button>
           </div>
-          <div class="segmented" aria-label="Период"><button type="button" data-horizon="1" aria-pressed="false">1 день</button><button type="button" data-horizon="7" aria-pressed="true">7 дней</button></div>
+          <div class="segmented" aria-label="Период"><button type="button" data-horizon="1" aria-pressed="false">1 день</button><button type="button" data-horizon="7" aria-pressed="true">7 дней</button><button type="button" data-horizon="91" aria-pressed="false">13 недель</button></div>
         </div>
       </section>
       <div id="calendar-view">
+        <button class="button secondary" type="button" id="back-weeks" hidden><i data-icon="left"></i>Вернуться к 13 неделям</button>
         <section id="metrics" class="metrics" aria-label="Сводка по счёту"></section>
-        <section class="panel matrix-panel" aria-label="Календарь по дням">
+        <section class="panel matrix-panel" id="calendar-grid" aria-label="Календарь по дням">
           <div id="matrix" class="table-scroll"></div>
+          <div id="week-tools" hidden>
+            <div class="week-window">
+              <button type="button" id="scroll-left" aria-label="Показать предыдущие недели"><i data-icon="left"></i></button>
+              <span id="week-count"></span>
+              <button type="button" id="scroll-right" aria-label="Показать следующие недели"><i data-icon="right"></i></button>
+            </div>
+            <span>Нажмите на неделю, чтобы открыть дни. Минимум ведёт к дате с наименьшим остатком.</span>
+          </div>
         </section>
         <section class="panel operations-panel" id="operations" aria-labelledby="day-heading">
           <div class="panel-head">
